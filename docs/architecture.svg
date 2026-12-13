@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="310" viewBox="0 0 1000 310">
+<rect width="1000" height="310" rx="18" fill="#eff5f7"/><g font-family="Arial,sans-serif" fill="#162b3d"><text x="40" y="47" font-size="24" font-weight="bold">LIGHT MESSENGER / SYSTEM ARCHITECTURE</text><text x="40" y="72" font-size="14">Visible-light communication · one-way optical link</text>
+<g fill="#12374b"><rect x="45" y="102" width="152" height="145" rx="15"/><rect x="482" y="114" width="192" height="125" rx="14"/></g>
+<rect x="61" y="119" width="120" height="89" rx="7" fill="#e5f1f2"/><text x="121" y="150" font-size="15" text-anchor="middle">Android</text><text x="121" y="177" font-size="14" text-anchor="middle">ASCII + CRC</text><circle cx="121" cy="225" r="8" fill="#f5cb70"/>
+<g stroke="#d8a332" stroke-width="4" stroke-dasharray="12 7"><path d="M209 155H332"/><path d="M209 176H332"/><path d="M209 197H332"/></g>
+<circle cx="374" cy="176" r="32" fill="#e4bc8e" stroke="#a65c45" stroke-width="3"/><path d="M355 159h38l-38 9h38l-38 9h38l-38 9h38l-38 9h38" fill="none" stroke="#a65c45" stroke-width="3"/><path d="M406 176H482" stroke="#087e83" stroke-width="4"/>
+<text x="578" y="153" fill="#fff" font-size="20" text-anchor="middle">Arduino Uno</text><text x="578" y="181" fill="#9ce5df" font-size="15" text-anchor="middle">Decode + CRC</text><text x="578" y="207" fill="#fff" font-size="14" text-anchor="middle">A0 input</text>
+<path d="M674 176H744" stroke="#087e83" stroke-width="4"/><rect x="744" y="123" width="211" height="105" rx="10" fill="#216344"/><rect x="759" y="140" width="181" height="70" rx="5" fill="#123e76"/><g font-family="monospace" font-size="15" fill="#c6f8fa"><text x="768" y="166">ABCDEFGHIJKLMNOP</text><text x="768" y="190">1234567890abcdef</text></g>
+<g font-size="13" text-anchor="middle"><text x="270" y="264">Optical pulses</text><text x="374" y="264">LDR + 10kΩ</text><text x="850" y="264">16 × 2 LCD / I2C</text></g></g></svg>
