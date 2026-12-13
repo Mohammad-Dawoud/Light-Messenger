@@ -1,11 +1,34 @@
-# Light Messenger v0.1
-The original Flash Speed Tester is retained in :app. The new :messenger has a separate application ID, so both can be installed.
+# Optical protocol
+## Physical layer
+OOK, idle OFF, light ON = 1. Printable ASCII (0x20–0x7E), 1–32 bytes in v0.3. Older v0.1/v0.2 receivers accept 1–20 only.
 
-## Hardware
-Arduino Uno: 5V -> LDR -> A0 -> 10k resistor -> GND. No transmitter LED or LCD needed. Use Arduino Serial Monitor at 115200 baud. Shield rapid flashes from eyes.
+## Packet
+| Field | Value |
+|---|---|
+| Reference | OFF 500 ms, ON 500 ms, OFF 500 ms |
+| Rate marker | ON 100/200/300 ms for Fast/Normal/Safe |
+| Guard | OFF 400 ms |
+| Training | 55 AA 00 FF (hex) |
+| Sync | A5 (hex) |
+| Length | One byte, 1–32 |
+| Payload | Printable ASCII |
+| Integrity | CRC-8 over length and payload |
 
-## First test
-Upload Arduino/Light_Messenger_Receiver/Light_Messenger_Receiver.ino, wait for READY, aim the phone torch at the sensor, select Safe (50ms), and send A. Then test HELLO and HELLO WORLD. Try Normal (30ms) only after success. Fast (20ms) is experimental. The phone reports transmission, not receipt; CRC OK is printed on the Arduino.
+Each byte after the guard has one ON start bit, eight data bits LSB-first, and two OFF stop bits. The receiver re-synchronizes at the rising start edge for every byte. CRC parameters: polynomial 0x07, initial 0x00, no reflection, XOR-out 0x00.
 
-## Protocol
-OFF 500ms, ON 500ms, OFF 500ms; rate marker ON 100/200/300ms for 20/30/50ms bits respectively; OFF 400ms. Then frames: 55 AA 00 FF A5 LEN PAYLOAD CRC. Each frame is start 1, eight LSB-first bits, two low stop bits. CRC-8 poly 07 init 00 no reflection xorout 00, covering LEN followed by payload. Receiver uses 75% reference threshold for start-edge detection, learns a separate data threshold from training, samples at 50% after detected edge, checks second stop bit and CRC. Printable ASCII 1-20 bytes. Android schedules within each frame using monotonic clock; excessive transition lateness aborts. This is an experimental first integration, not hardware-validated.
+## Timing
+| Mode | Bit interval | Raw bit rate | Ideal 32-character packet |
+|---|---:|---:|---:|
+| Safe | 50 ms | 20 bps | 23.65 s |
+| Normal | 30 ms | 33.3 bps | 14.97 s |
+| Fast | 20 ms | 50 bps | 10.58 s |
+
+Duration = 1900 ms + rate-marker duration + (payload length + 7) × 11 × bit interval. Actual timings may differ. These are raw bit rates, not useful payload throughput.
+
+## Receiver
+A0 measures a 5V/LDR/10kΩ divider. Reference contrast must be at least 100 ADC units; the initial edge threshold is 75% of reference contrast above ambient. Four known training frames determine a separate data threshold from the midpoint of the highest zero and lowest one samples; minimum gap 12. Samples are taken halfway through each bit relative to the detected start edge. The second stop bit, sync byte, length, printable range and CRC are checked.
+
+LCD updates occur during the long reference guard or outside the timed data acquisition. On success, v0.3 maps characters 1–16 to row 1 and 17–32 to row 2, preserving spaces. On failure the previous valid message is retained and restored after a temporary error.
+
+## Safety and scope
+Shield rapid flashes from eyes. CRC is not a security mechanism. The phone reports transmission completion only, not delivery. The modulation and timing logic are unchanged from the earlier version; v0.3 extends the length and changes display formatting.
