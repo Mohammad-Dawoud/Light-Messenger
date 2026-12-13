@@ -3,6 +3,9 @@ package ps.edu.lightmessenger;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+import android.content.ActivityNotFoundException;
+import android.net.Uri;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
@@ -33,35 +36,33 @@ public class MainActivity extends Activity {
     private static final int[] TRAIN = {0x55,0xAA,0x00,0xFF};
     private CameraManager camera;
     private EditText input;
-    private TextView counter, binary, status, elapsed, lcdPreview, estimate;
+    private TextView counter, binary, status, elapsed, estimate;
+    private FrameLayout shell, drawer;
+    private LinearLayout page;
+    private Button menu;
     private Spinner speed;
     private Button send, cancel;
     private CheckBox shield;
     private ProgressBar progress;
     private volatile Thread worker;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private TextView label(String s,int size,int color){
-        TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;
+    private TextView label(String text,int size,int color){
+        TextView t=new TextView(this);t.setText(text);t.setTextSize(size);t.setTextColor(color);return t;
     }
     private GradientDrawable shape(int fill,int radius,int stroke){
         GradientDrawable g=new GradientDrawable();g.setColor(fill);g.setCornerRadius(dp(radius));
         if(stroke!=0)g.setStroke(dp(1),stroke);return g;
     }
-    private LinearLayout card(LinearLayout root){
-        LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(18),dp(16),dp(18),dp(16));c.setBackground(shape(WHITE,18,0xffdbe6eb));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(14);root.addView(c,lp);return c;
+    private void space(LinearLayout root,int height){
+        root.addView(new View(this),new LinearLayout.LayoutParams(1,dp(height)));
     }
     private void heading(LinearLayout parent,String text){
-        TextView t=label(text,18,INK);t.setTypeface(null,Typeface.BOLD);parent.addView(t);
-    }
-    private void caption(LinearLayout parent,String text){
-        TextView t=label(text,13,MUTED);t.setPadding(0,dp(5),0,dp(8));parent.addView(t);
+        TextView t=label(text,17,INK);t.setTypeface(null,Typeface.BOLD);parent.addView(t);
     }
     private Button button(String title,boolean primary){
         Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(16);
-        b.setMinHeight(dp(52));b.setTextColor(primary?WHITE:TEAL);
-        b.setBackgroundTintList(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{0xffa9b9bf,primary?TEAL:0xffe5f1f2}));
+        b.setMinHeight(dp(50));b.setTextColor(primary?WHITE:TEAL);
+        b.setBackgroundTintList(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{0xffb8c5cb,primary?TEAL:0xffe5f1f2}));
         return b;
     }
     @Override public void onCreate(Bundle state){
@@ -69,85 +70,150 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(0xff12374b);getWindow().setNavigationBarColor(0xff12374b);
         camera=(CameraManager)getSystemService(Context.CAMERA_SERVICE);
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
-        LinearLayout root=new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        root.setBackgroundColor(BG);root.setPadding(dp(16),dp(18),dp(16),dp(24));scroll.addView(root);
-        LinearLayout hero=new LinearLayout(this);hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setBackground(shape(0xff12374b,20,0));hero.setPadding(dp(20),dp(22),dp(20),dp(20));
-        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.bottomMargin=dp(14);root.addView(hero,hp);
-        TextView badge=label("LIGHT MESSENGER  /  v0.3",12,0xff9ce5df);
-        badge.setTextDirection(View.TEXT_DIRECTION_LTR);badge.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);hero.addView(badge);
-        TextView title=label("المراسلة بالضوء",29,WHITE);title.setTypeface(null,Typeface.BOLD);hero.addView(title);
-        TextView sub=label("أرسل نصاً عبر فلاش الهاتف إلى شاشة الأردوينو، دون إنترنت أو اتصال لاسلكي تقليدي.",15,0xffdcecf0);hero.addView(sub);
+        shell=new FrameLayout(this);
+        shell.setBackgroundColor(WHITE);
+        page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);
+        page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        shell.addView(page,new FrameLayout.LayoutParams(-1,-1));
 
-        LinearLayout compose=card(root);heading(compose,"01  |  رسالتك");
-        caption(compose,"حتى 32 حرفاً إنجليزياً أو رقماً أو رمزاً قابلاً للطباعة.");
+        LinearLayout bar=new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(8),dp(6),dp(18),dp(6));
+        menu=new Button(this);menu.setText("☰");menu.setTextSize(24);menu.setTextColor(INK);
+        menu.setBackgroundColor(Color.TRANSPARENT);menu.setMinWidth(0);menu.setMinimumWidth(0);
+        menu.setContentDescription("فتح القائمة الجانبية");
+        bar.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(52)));
+        TextView title=label("المراسلة بالضوء",23,INK);title.setTypeface(null,Typeface.BOLD);
+        bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        page.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+        View line=new View(this);line.setBackgroundColor(0xffdbe6eb);page.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
+
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
+        page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(24),dp(25),dp(24),dp(24));scroll.addView(root);
+        heading(root,"الرسالة");
+        space(root,8);
         input=new EditText(this);input.setSingleLine(true);input.setTextDirection(View.TEXT_DIRECTION_LTR);
-        input.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);input.setHint("Hello World!");
-        input.setTextSize(18);input.setTextColor(INK);input.setHintTextColor(MUTED);
+        input.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);input.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+        input.setHint("Hello World!");input.setContentDescription("نص الرسالة");
+        input.setTextSize(19);input.setTextColor(INK);input.setHintTextColor(MUTED);
         input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(MAX_LEN)});
-        input.setBackground(shape(0xfff6fafb,12,0xffbfd4dc));input.setPadding(dp(12),dp(12),dp(12),dp(12));
-        compose.addView(input,new LinearLayout.LayoutParams(-1,-2));
-        counter=label("0 / "+MAX_LEN,13,MUTED);counter.setGravity(Gravity.LEFT);compose.addView(counter);
-        caption(compose,"معاينة شاشة LCD 16 × 2");
-        lcdPreview=label("",16,0xffc6f8fa);
-        lcdPreview.setTypeface(Typeface.MONOSPACE);lcdPreview.setTextDirection(View.TEXT_DIRECTION_LTR);
-        lcdPreview.setGravity(Gravity.CENTER);lcdPreview.setPadding(dp(8),dp(14),dp(8),dp(14));
-        lcdPreview.setBackground(shape(0xff123e76,8,0xff226644));compose.addView(lcdPreview,new LinearLayout.LayoutParams(-1,-2));
-        caption(compose,"هذه معاينة محلية وليست تأكيداً على الاستلام.");
+        input.setBackground(shape(0xfff6fafb,10,0xffbfd4dc));input.setPadding(dp(12),dp(12),dp(12),dp(12));
+        root.addView(input,new LinearLayout.LayoutParams(-1,-2));
+        counter=label("0 / "+MAX_LEN,13,MUTED);counter.setGravity(Gravity.LEFT);
+        counter.setTextDirection(View.TEXT_DIRECTION_LTR);root.addView(counter);
+        space(root,24);
 
-        LinearLayout settings=card(root);heading(settings,"02  |  سرعة النقل");
+        heading(root,"سرعة الإرسال");
         speed=new Spinner(this);
-        String[] modes={"آمن • 50 ms / 20 bps","عادي • 30 ms / 33.3 bps","سريع • 20 ms / 50 bps"};
-        ArrayAdapter<String> ad=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,modes);ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);speed.setAdapter(ad);speed.setSelection(1);
-        speed.setMinimumHeight(dp(48));settings.addView(speed,new LinearLayout.LayoutParams(-1,-2));
-        estimate=label("",13,MUTED);settings.addView(estimate);
-        caption(settings,"العادي موصى به؛ السريع تجريبي وقد يتطلب إعادة الإرسال.");
+        String[] modes={"آمن — 20 bps","عادي — 33.3 bps","سريع — 50 bps"};
+        ArrayAdapter<String> ad=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,modes);
+        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);speed.setAdapter(ad);speed.setSelection(1);
+        speed.setMinimumHeight(dp(48));root.addView(speed,new LinearLayout.LayoutParams(-1,-2));
+        estimate=label("",13,MUTED);root.addView(estimate);
         speed.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> p,View v,int pos,long id){updateEstimate();}
             public void onNothingSelected(AdapterView<?> p){}
         });
-
-        LinearLayout transmitCard=card(root);heading(transmitCard,"03  |  الإرسال");
-        shield=new CheckBox(this);shield.setText("الفلاش محجوب عن أعين الأشخاص");shield.setTextColor(INK);shield.setButtonTintList(ColorStateList.valueOf(TEAL));transmitCard.addView(shield);
-        send=button("إرسال الرسالة",true);transmitCard.addView(send,new LinearLayout.LayoutParams(-1,-2));
-        cancel=button("إلغاء الإرسال",false);cancel.setEnabled(false);transmitCard.addView(cancel,new LinearLayout.LayoutParams(-1,-2));
-        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setProgressTintList(ColorStateList.valueOf(TEAL));transmitCard.addView(progress,new LinearLayout.LayoutParams(-1,dp(10)));
-        status=label("جاهز للإرسال",16,INK);status.setPadding(0,dp(10),0,0);transmitCard.addView(status);
-        elapsed=label("",13,MUTED);transmitCard.addView(elapsed);
-
-        LinearLayout learn=card(root);heading(learn,"كيف تنتقل الرسالة؟");
-        caption(learn,"نص ASCII ← نبضات ضوئية ← مستشعر LDR ← تحقق CRC-8 ← شاشة LCD");
-        Button toggle=button("عرض التمثيل الثنائي",false);learn.addView(toggle,new LinearLayout.LayoutParams(-1,-2));
-        binary=label("—",13,INK);binary.setTypeface(Typeface.MONOSPACE);binary.setTextDirection(View.TEXT_DIRECTION_LTR);binary.setGravity(Gravity.LEFT);binary.setTextIsSelectable(true);binary.setVisibility(View.GONE);learn.addView(binary);
+        space(root,18);
+        shield=new CheckBox(this);shield.setText("الفلاش محجوب عن أعين الأشخاص");
+        shield.setTextColor(INK);shield.setButtonTintList(ColorStateList.valueOf(TEAL));root.addView(shield);
+        send=button("إرسال الرسالة",true);root.addView(send,new LinearLayout.LayoutParams(-1,-2));
+        cancel=button("إلغاء الإرسال",false);cancel.setEnabled(false);cancel.setVisibility(View.GONE);
+        root.addView(cancel,new LinearLayout.LayoutParams(-1,-2));
+        space(root,12);
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);progress.setProgressTintList(ColorStateList.valueOf(TEAL));
+        root.addView(progress,new LinearLayout.LayoutParams(-1,dp(8)));
+        status=label("جاهز للإرسال",15,INK);status.setPadding(0,dp(10),0,0);root.addView(status);
+        elapsed=label("",13,MUTED);root.addView(elapsed);
+        space(root,20);
+        Button toggle=button("عرض التمثيل الثنائي",false);
+        root.addView(toggle,new LinearLayout.LayoutParams(-1,-2));
+        binary=label("—",13,INK);binary.setTypeface(Typeface.MONOSPACE);
+        binary.setTextDirection(View.TEXT_DIRECTION_LTR);binary.setGravity(Gravity.LEFT);
+        binary.setTextIsSelectable(true);binary.setVisibility(View.GONE);root.addView(binary);
         toggle.setOnClickListener(v->{boolean show=binary.getVisibility()!=View.VISIBLE;binary.setVisibility(show?View.VISIBLE:View.GONE);toggle.setText(show?"إخفاء التمثيل الثنائي":"عرض التمثيل الثنائي");});
-        caption(learn,"اتصال أحادي الاتجاه: الهاتف لا يتلقى تأكيد الاستلام. تحقق من شاشة المستقبل.");
         input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){preview();}public void afterTextChanged(Editable e){}});
         send.setOnClickListener(v->request());cancel.setOnClickListener(v->stop());
-        setContentView(scroll);preview();
+        menu.setOnClickListener(v->openDrawer());
+        setContentView(shell);preview();
     }
-    private static String padRow(String s){return String.format(Locale.US,"%-16s",s);}
+    private void openDrawer(){
+        if(drawer!=null||worker!=null)return;
+        android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);
+        if(imm!=null)imm.hideSoftInputFromWindow(input.getWindowToken(),0);
+        input.clearFocus();
+        drawer=new FrameLayout(this);
+        View scrim=new View(this);scrim.setBackgroundColor(0x80000000);
+        scrim.setContentDescription("إغلاق القائمة");scrim.setOnClickListener(v->closeDrawer());
+        drawer.addView(scrim,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);panel.setBackgroundColor(WHITE);
+        panel.setPadding(dp(22),dp(20),dp(22),dp(20));panel.setClickable(true);
+        int width=Math.min(dp(340),getResources().getDisplayMetrics().widthPixels-dp(44));
+        drawer.addView(panel,new FrameLayout.LayoutParams(width,-1,Gravity.RIGHT));
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_light_messenger);
+        header.addView(logo,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        TextView heading=label("Light Messenger",20,INK);heading.setTypeface(null,Typeface.BOLD);
+        heading.setTextDirection(View.TEXT_DIRECTION_LTR);heading.setPadding(dp(6),0,dp(6),0);
+        header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        Button close=new Button(this);close.setText("×");close.setTextSize(24);close.setTextColor(INK);
+        close.setBackgroundColor(Color.TRANSPARENT);close.setMinWidth(0);close.setMinimumWidth(0);
+        close.setContentDescription("إغلاق القائمة");close.setOnClickListener(v->closeDrawer());
+        header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(48)));panel.addView(header);
+        space(panel,18);
+        ScrollView details=new ScrollView(this);panel.addView(details,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);details.addView(body);
+        heading(body,"عن المشروع");space(body,8);
+        body.addView(label("مشروع تعليمي لنقل النصوص بالضوء دون إنترنت أو بلوتوث. يحوّل الهاتف النص إلى نبضات ضوئية، ويستقبلها الأردوينو عبر مستشعر LDR ثم يعرضها على شاشة LCD.",16,INK));
+        space(body,22);heading(body,"المواصفات");space(body,8);
+        body.addView(label("32 حرفاً من ASCII\nثلاث سرعات للإرسال\nمعايرة تلقائية وتحقق CRC-8",15,INK));
+        space(body,16);
+        body.addView(label("الوضع العادي موصى به. السريع تجريبي. الهاتف يؤكد اكتمال الإرسال فقط؛ تحقق من شاشة المستقبل.",14,INK));
+        space(body,22);heading(body,"إصدار التطبيق");space(body,6);
+        String version="0.4";
+        try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(PackageManager.NameNotFoundException ignored){}
+        TextView ver=label("v"+version,16,INK);ver.setTextDirection(View.TEXT_DIRECTION_LTR);body.addView(ver);
+        space(body,20);
+        Button repo=button("مستودع المشروع • GitHub",false);body.addView(repo,new LinearLayout.LayoutParams(-1,-2));
+        repo.setOnClickListener(v->{
+            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Mohammad-Dawoud/Flash-Speed-Tester")));}
+            catch(ActivityNotFoundException e){Toast.makeText(this,"لا يوجد متصفح لفتح الرابط.",Toast.LENGTH_SHORT).show();}
+        });
+        space(panel,14);
+        TextView credit=label("Made By M.S.D🇵🇸",15,INK);
+        credit.setGravity(Gravity.CENTER);credit.setTextDirection(View.TEXT_DIRECTION_LTR);credit.setTypeface(null,Typeface.BOLD);
+        panel.addView(credit,new LinearLayout.LayoutParams(-1,-2));
+        shell.addView(drawer,new FrameLayout.LayoutParams(-1,-1));
+        page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        close.requestFocus();
+    }
+    private void closeDrawer(){
+        if(drawer==null)return;
+        shell.removeView(drawer);drawer=null;
+        page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        menu.requestFocus();
+    }
+    @Override public void onBackPressed(){if(drawer!=null)closeDrawer();else super.onBackPressed();}
     private void updateEstimate(){
         if(estimate==null||input==null||speed==null)return;
-        int n=input.length(), m=speed.getSelectedItemPosition();
-        if(n==0||m<0){estimate.setText("أدخل رسالة لحساب زمن الإرسال.");return;}
+        int n=input.length(),m=speed.getSelectedItemPosition();
+        if(n==0||m<0){estimate.setText("");return;}
         double seconds=(1900+RATE_MARKERS[m]+(n+7)*11*PERIODS[m])/1000.0;
-        estimate.setText(String.format(Locale.US,"الزمن النظري للحزمة: %.1f ثانية",seconds));
+        estimate.setText(String.format(Locale.US,"المدة المتوقعة: %.1f ثانية",seconds));
     }
     private void preview(){
-        String s=input.getText().toString();counter.setText(s.length()+" / "+MAX_LEN);
-        updateEstimate();
+        String s=input.getText().toString();counter.setText(s.length()+" / "+MAX_LEN);updateEstimate();
         StringBuilder out=new StringBuilder();
         for(int i=0;i<s.length();i++){
             char c=s.charAt(i);
-            if(c<32||c>126){binary.setText("يدعم الإصدار الحالي ASCII القابل للطباعة فقط.");lcdPreview.setText("ASCII ONLY\n");return;}
-            if(i>0)out.append(i%4==0?"\n":" ");
+            if(c<32||c>126){binary.setText("ASCII فقط");return;}
+            if(i>0)out.append(i%3==0?"\n":" ");
             out.append(String.format(Locale.US,"%8s",Integer.toBinaryString(c)).replace(' ','0'));
         }
-        int cut=Math.min(16,s.length());
-        lcdPreview.setText(padRow(s.substring(0,cut))+"\n"+padRow(s.substring(cut)));
         binary.setText(out.length()==0?"—":out.toString());
     }
     private void request(){
@@ -163,7 +229,7 @@ public class MainActivity extends Activity {
         worker=new Thread(()->transmit(payload,mode),"optical-messenger");worker.start();
     }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==7)status.setText(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED?"تم منح الإذن. اضغط إرسال مرة أخرى.":"لم يتم منح إذن الكاميرا.");}
-    private void setBusy(boolean busy){send.setEnabled(!busy);cancel.setEnabled(busy);speed.setEnabled(!busy);input.setEnabled(!busy);shield.setEnabled(!busy);}
+    private void setBusy(boolean busy){send.setEnabled(!busy);cancel.setEnabled(busy);cancel.setVisibility(busy?View.VISIBLE:View.GONE);speed.setEnabled(!busy);input.setEnabled(!busy);shield.setEnabled(!busy);menu.setEnabled(!busy);}
     private void stop(){Thread t=worker;if(t!=null){t.interrupt();status.setText("جارٍ إلغاء الإرسال...");}}
     @Override protected void onPause(){stop();super.onPause();}
     private String findFlash()throws Exception{
