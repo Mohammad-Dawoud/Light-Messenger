@@ -1,4 +1,4 @@
-name: Build Flash Speed Tester APK
+name: Build optical communication APKs
 on:
   workflow_dispatch:
   push:
@@ -22,13 +22,17 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: 'false'
-      - name: Verify Android SDK
-        run: sdkmanager --version
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+      - name: Build both applications
+        run: gradle --no-daemon :app:assembleDebug :messenger:assembleDebug
+      - name: Upload tester APK
         uses: actions/upload-artifact@v5
         with:
           name: Flash-Speed-Tester-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Upload messenger APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: Light-Messenger-APK
+          path: messenger/build/outputs/apk/debug/messenger-debug.apk
           if-no-files-found: error
