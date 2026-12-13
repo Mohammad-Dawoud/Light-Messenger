@@ -36,3 +36,32 @@ jobs:
           name: Light-Messenger-APK
           path: messenger/build/outputs/apk/debug/messenger-debug.apk
           if-no-files-found: error
+  publish-v04:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: Light-Messenger-APK
+          path: release-apk
+      - name: Publish v0.4 APK once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v0.4 --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release v0.4 already exists; leaving it unchanged."
+            exit 0
+          fi
+          cp release-apk/messenger-debug.apk Light-Messenger-v0.4.apk
+          gh release create v0.4 Light-Messenger-v0.4.apk \
+            --repo "$GH_REPO" \
+            --target "$RELEASE_SHA" \
+            --title "Light Messenger v0.4" \
+            --notes "Minimal Arabic UI, project drawer, and new icon. Supports 32 printable ASCII characters with the existing v0.3 Arduino receiver. The optical protocol is unchanged. This APK is a debug-signed Android build; the v0.4 UI still requires device-level validation."
