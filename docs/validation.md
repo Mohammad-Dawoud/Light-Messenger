@@ -11,8 +11,23 @@ These counts concern threshold crossings, not direct optical latency or bit erro
 
 The user reported successful integrated LCD operation with repeated transmissions in all three modes in v0.2, with occasional failures in Fast. A prior 20-byte message had training gaps of 223 (Safe), 133 (Normal), and 106 (successful Fast attempt). A Fast attempt returned CRC_MISMATCH before a successful retry. Exact trial counts are unavailable.
 
-## v0.3 acceptance checks (pending physical test)
-- Send `ABCDEFGHIJKLMNOP1234567890abcdef` (32 ASCII characters) in Normal mode. Expect exactly two rows of 16 characters and CRC OK.
+## v0.3 hardware result (13 December 2026)
+A 32-character message was successfully transferred in Normal mode (30 ms per bit). The receiver reported:
+
+```text
+Ambient ADC: 567
+Bright ADC: 909
+Edge threshold: 823
+Data threshold: 822
+Training gap: 138
+Length: 32
+CRC-8: 0xE2
+TEXT: ABCDEFGHIJKLMNOP1234567890abcdef
+CRC OK
+READY
+```
+
+## Remaining regression checks
 - Send a short message afterward: verify unused cells clear.
 - Send a 32-character message in Safe mode; optionally compare Fast mode. Failures must never replace the last validated message with corrupted text.
 - Confirm the app prevents entry of more than 32 characters and rejects non-printable/non-ASCII input.
