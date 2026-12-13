@@ -8,6 +8,7 @@ import android.content.ActivityNotFoundException;
 import android.net.Uri;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraManager;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -34,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
     private static final int MAX_LEN = 32;
+    private static final String DEFAULT_MESSAGE = "Hello World!";
     private static final int INK = 0xff162b3d, MUTED = 0xff526779, TEAL = 0xff087e83;
     private static final int BG = 0xffeff5f7, WHITE = 0xffffffff;
     private static final int[] PERIODS = {50,30,20};
@@ -81,6 +83,15 @@ public class MainActivity extends Activity {
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x18000000),states,null));
         b.setStateListAnimator(null);return b;
     }
+    private Button cancelButton(){
+        Button b=button("إلغاء الإرسال",false);
+        StateListDrawable bg=new StateListDrawable();
+        bg.addState(new int[]{-android.R.attr.state_enabled},shape(0xfff5e9e9,26,0));
+        bg.addState(new int[]{},shape(0xfffce8e7,26,0xffe6b2b0));
+        b.setTextColor(0xffb42332);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22b42332),bg,null));
+        return b;
+    }
     private Button iconButton(String symbol,String description){
         Button b=new Button(this);b.setText(symbol);b.setTextSize(25);b.setTextColor(INK);
         b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);b.setAllCaps(false);
@@ -94,7 +105,7 @@ public class MainActivity extends Activity {
     }
     private String version(){
         try{return "v"+getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
-        catch(PackageManager.NameNotFoundException ignored){return "v0.5";}
+        catch(PackageManager.NameNotFoundException ignored){return "v0.6";}
     }
     private TextView versionLabel(){
         TextView v=label(version(),12,MUTED);v.setGravity(Gravity.CENTER);v.setTextDirection(View.TEXT_DIRECTION_LTR);
@@ -119,36 +130,48 @@ public class MainActivity extends Activity {
         title.setText(brand);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         title.setGravity(Gravity.CENTER);title.setTextDirection(View.TEXT_DIRECTION_LTR);
         title.setSingleLine(true);title.setTextSize(24);
+        if(android.os.Build.VERSION.SDK_INT>=26)title.setAutoSizeTextTypeUniformWithConfiguration(15,24,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-1,-1);
         tp.leftMargin=dp(57);tp.rightMargin=dp(57);bar.addView(title,tp);
         menu=iconButton("☰","فتح القائمة الجانبية");
         FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         mp.rightMargin=dp(8);bar.addView(menu,mp);
 
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);
+        // Keep the composer heading and the character count outside the scroll
+        // viewport: the keyboard cannot scroll either one out of sight.
+        LinearLayout composerHeader=new LinearLayout(this);
+        composerHeader.setOrientation(LinearLayout.HORIZONTAL);
+        composerHeader.setGravity(Gravity.CENTER_VERTICAL);
+        composerHeader.setPadding(dp(24),dp(8),dp(24),dp(10));
+        TextView prompt=label("شو حابب ترسل بالضوء؟",17,INK);
+        prompt.setTypeface(null,Typeface.BOLD);
+        composerHeader.addView(prompt,new LinearLayout.LayoutParams(0,-2,1));
+        counter=label("0 / "+MAX_LEN,13,MUTED);
+        counter.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+        counter.setTextDirection(View.TEXT_DIRECTION_LTR);
+        counter.setPadding(dp(8),0,0,0);
+        composerHeader.addView(counter,new LinearLayout.LayoutParams(-2,-2));
+        page.addView(composerHeader,new LinearLayout.LayoutParams(-1,-2));
+
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);scroll.setClipToPadding(false);
         page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(24),dp(8),dp(24),dp(12));scroll.addView(root);
-        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_light_messenger);
-        LinearLayout.LayoutParams markParams=new LinearLayout.LayoutParams(dp(64),dp(64));markParams.gravity=Gravity.CENTER_HORIZONTAL;
-        root.addView(mark,markParams);
-        space(root,20);
-        heading(root,"شو حابب ترسل بالضوء؟");
-        space(root,10);
+        root.setPadding(dp(24),0,dp(24),dp(16));
+        scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
         input=new EditText(this);input.setSingleLine(false);
         input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setMaxLines(3);input.setHorizontallyScrolling(false);
         input.setTextDirection(View.TEXT_DIRECTION_LTR);input.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        input.setGravity(Gravity.LEFT|Gravity.TOP);input.setHint("Hello World!");input.setContentDescription("اكتب نص الرسالة بالإنجليزية");
+        input.setGravity(Gravity.LEFT|Gravity.TOP);input.setHint(DEFAULT_MESSAGE);input.setContentDescription("اكتب نص الرسالة بالإنجليزية");
         input.setTextSize(21);input.setTextColor(INK);input.setHintTextColor(0xff8398a3);
         input.setFilters(new InputFilter[]{(source,start,end,dest,dstart,dend)->{
             for(int i=start;i<end;i++)if(source.charAt(i)=='\n'||source.charAt(i)=='\r')return dest.subSequence(dstart,dend);
             return null;
         },new InputFilter.LengthFilter(MAX_LEN)});
         input.setBackground(shape(WHITE,18,0xffa8c7cc));input.setPadding(dp(17),dp(15),dp(17),dp(15));
-        root.addView(input,new LinearLayout.LayoutParams(-1,dp(112)));
-        counter=label("0 / "+MAX_LEN,13,MUTED);counter.setGravity(Gravity.LEFT);
-        counter.setTextDirection(View.TEXT_DIRECTION_LTR);counter.setPadding(0,dp(5),0,0);root.addView(counter);
+        input.setMinHeight(dp(112));
+        root.addView(input,new LinearLayout.LayoutParams(-1,-2));
         space(root,24);
 
         heading(root,"اختر سرعة الإرسال");space(root,12);
@@ -183,25 +206,27 @@ public class MainActivity extends Activity {
         binary.setTextIsSelectable(true);binary.setVisibility(View.GONE);binary.setPadding(0,dp(8),0,0);root.addView(binary);
         toggle.setOnClickListener(v->{boolean show=binary.getVisibility()!=View.VISIBLE;binary.setVisibility(show?View.VISIBLE:View.GONE);toggle.setText(show?"إخفاء التمثيل الثنائي":"عرض التمثيل الثنائي");});
 
+        // On tall screens the spacer keeps send near the bottom; on short
+        // screens/with IME it collapses and all controls remain scrollable.
+        root.addView(new View(this),new LinearLayout.LayoutParams(1,0,1));
+        space(root,24);
         LinearLayout footer=new LinearLayout(this);footer.setOrientation(LinearLayout.VERTICAL);
-        footer.setPadding(dp(24),dp(4),dp(24),0);page.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+        footer.setPadding(0,dp(4),0,dp(2));root.addView(footer,new LinearLayout.LayoutParams(-1,-2));
         shield=new CheckBox(this);shield.setText("الفلاش محجوب عن أعين الأشخاص");shield.setTextSize(13);
         shield.setTextColor(INK);shield.setButtonTintList(ColorStateList.valueOf(TEAL));footer.addView(shield);
-        send=button("إرسال الرسالة  ↗",true);centeredButton(footer,send,252,54);
-        cancel=button("إلغاء الإرسال",false);cancel.setEnabled(false);cancel.setVisibility(View.GONE);
-        centeredButton(footer,cancel,190,46);
+        send=button("إرسال",true);centeredButton(footer,send,252,54);
+        cancel=cancelButton();cancel.setEnabled(false);cancel.setVisibility(View.GONE);
+        centeredButton(footer,cancel,190,48);
+        ((LinearLayout.LayoutParams)cancel.getLayoutParams()).topMargin=dp(14);
         space(footer,9);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);progress.setProgressTintList(ColorStateList.valueOf(TEAL));
         footer.addView(progress,new LinearLayout.LayoutParams(-1,dp(6)));
         status=label("جاهز للإرسال",14,INK);status.setGravity(Gravity.CENTER);status.setPadding(0,dp(5),0,0);footer.addView(status);
         elapsed=label("",12,MUTED);elapsed.setGravity(Gravity.CENTER);footer.addView(elapsed);
-        footer.addView(versionLabel());
         input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){preview();}public void afterTextChanged(Editable e){}});
         send.setOnClickListener(v->request());cancel.setOnClickListener(v->stop());menu.setOnClickListener(v->openDrawer());
         page.setFocusableInTouchMode(true);setContentView(shell);page.requestFocus();preview();
-        // A short entrance animation, never part of the optical timing loop.
-        mark.setAlpha(0f);mark.setTranslationY(dp(8));mark.animate().alpha(1f).translationY(0f).setDuration(330).start();
     }
     private void hideKeyboard(){
         android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -225,9 +250,6 @@ public class MainActivity extends Activity {
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_light_messenger);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(76),dp(76));lp.gravity=Gravity.CENTER_HORIZONTAL;body.addView(logo,lp);
         TextView brand=label("Light Messenger",23,INK);brand.setGravity(Gravity.CENTER);brand.setTextDirection(View.TEXT_DIRECTION_LTR);brand.setTypeface(null,Typeface.BOLD);body.addView(brand);
-        space(body,10);
-        TextView credit=label("Made By M.S.D🇵🇸",20,TEAL);credit.setGravity(Gravity.CENTER);
-        credit.setTextDirection(View.TEXT_DIRECTION_LTR);credit.setTypeface(null,Typeface.BOLD);body.addView(credit);
         space(body,30);
         Button about=button("عن المشروع  ›",false);body.addView(about,new LinearLayout.LayoutParams(-1,dp(52)));
         space(body,12);
@@ -240,7 +262,11 @@ public class MainActivity extends Activity {
             try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Mohammad-Dawoud/Light-Messenger")));}
             catch(ActivityNotFoundException e){Toast.makeText(this,"لا يوجد متصفح لفتح الرابط.",Toast.LENGTH_SHORT).show();}
         });
-        close.setOnClickListener(v->closeDrawer());panel.addView(versionLabel());
+        close.setOnClickListener(v->closeDrawer());
+        TextView credit=label("Made By M.S.D🇵🇸",20,TEAL);credit.setGravity(Gravity.CENTER);
+        credit.setTextDirection(View.TEXT_DIRECTION_LTR);credit.setTypeface(null,Typeface.BOLD);
+        credit.setPadding(0,dp(12),0,dp(6));panel.addView(credit);
+        panel.addView(versionLabel());
         shell.addView(drawer,new FrameLayout.LayoutParams(-1,-1));
         page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         panel.setTranslationX(width);panel.animate().translationX(0).setDuration(200).start();close.requestFocus();
@@ -281,7 +307,7 @@ public class MainActivity extends Activity {
             section(body,"سرعات الإرسال","آمن: 50 ms لكل بت (20 bps).\nعادي: 30 ms (33.3 bps).\nسريع: 20 ms (50 bps).\nهذه سرعات خام قبل احتساب المعايرة والترويسة. الوضع السريع تجريبي.");
             section(body,"المكونات والقيود","هاتف Android، Arduino Uno، LDR، مقاومة 10kΩ وشاشة LCD I2C. تؤثر الإضاءة المحيطة والمسافة وتوقيت فلاش الهاتف في الموثوقية. لا توجد قناة عكسية أو تشفير؛ CRC للكشف عن الأخطاء فقط.");
         }
-        col.addView(versionLabel());shell.addView(detailPage,new FrameLayout.LayoutParams(-1,-1));
+        shell.addView(detailPage,new FrameLayout.LayoutParams(-1,-1));
         page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         back.setOnClickListener(v->closeDetail(true));back.requestFocus();
     }
@@ -296,13 +322,13 @@ public class MainActivity extends Activity {
     }
     private void updateEstimate(){
         if(estimate==null||input==null)return;
-        int n=input.length(),m=selectedMode;
-        if(n==0){estimate.setText("");return;}
+        int n=input.length()==0?DEFAULT_MESSAGE.length():input.length(),m=selectedMode;
         double seconds=(1900+RATE_MARKERS[m]+(n+7)*11*PERIODS[m])/1000.0;
         estimate.setText(String.format(Locale.US,"المدة المتوقعة: %.1f ثانية",seconds));
     }
     private void preview(){
         String s=input.getText().toString();counter.setText(s.length()+" / "+MAX_LEN);updateEstimate();
+        if(s.isEmpty())s=DEFAULT_MESSAGE;
         StringBuilder out=new StringBuilder();
         for(int i=0;i<s.length();i++){
             char c=s.charAt(i);
@@ -315,10 +341,13 @@ public class MainActivity extends Activity {
     private void request(){
         if(worker!=null)return;
         String s=input.getText().toString();
-        if(s.length()<1||s.length()>MAX_LEN){status.setText("أدخل من 1 إلى 32 حرفاً.");return;}
+        if(s.isEmpty())s=DEFAULT_MESSAGE;
+        if(s.length()>MAX_LEN){status.setText("الحد الأقصى 32 حرفاً.");return;}
         for(int i=0;i<s.length();i++)if(s.charAt(i)<32||s.charAt(i)>126){status.setText("النص يجب أن يحتوي على أحرف ASCII قابلة للطباعة فقط.");return;}
         if(!shield.isChecked()){status.setText("احجب ضوء الفلاش عن العين أولاً.");return;}
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.CAMERA},7);return;}
+        // Show the actual transmitted text once sending is authorized.
+        if(input.length()==0)input.setText(s);
         final byte[] payload=s.getBytes(StandardCharsets.US_ASCII);
         final int mode=selectedMode;
         hideKeyboard();
@@ -331,7 +360,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause(){stop();super.onPause();}
     private String findFlash()throws Exception{
         String fallback=null;for(String id:camera.getCameraIdList()){CameraCharacteristics c=camera.getCameraCharacteristics(id);if(!Boolean.TRUE.equals(c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)))continue;if(fallback==null)fallback=id;if(Integer.valueOf(CameraCharacteristics.LENS_FACING_BACK).equals(c.get(CameraCharacteristics.LENS_FACING)))return id;}
-        if(fallback!=null)return fallback;throw new IllegalStateException("No flashlight");
+        if(fallback!=null)return fallback;throw new TransmissionException("لا يوجد فلاش متاح على هذا الهاتف.");
     }
     private static long now(){return SystemClock.elapsedRealtimeNanos();}
     private static void waitUntil(long deadline)throws InterruptedException{
@@ -350,16 +379,40 @@ public class MainActivity extends Activity {
             boolean on=i==0||(i>=1&&i<=8&&((value>>(i-1))&1)!=0);
             if(on!=previous){
                 // Do not issue a severely late transition and silently corrupt a frame.
-                if(now()-target>period*4/10)throw new IllegalStateException("Timing overrun; try slower mode");
+                if(now()-target>period*4/10)throw new TransmissionException("تعذّر الحفاظ على توقيت النبضات. جرّب سرعة أبطأ.");
                 camera.setTorchMode(id,on);previous=on;
             }
         }
         waitUntil(start+11*period);
     }
     private static int crcByte(int crc,int v){crc^=v&255;for(int i=0;i<8;i++)crc=(crc&128)!=0?((crc<<1)^7)&255:(crc<<1)&255;return crc;}
+    private static final class TransmissionException extends Exception {
+        TransmissionException(String message){super(message);}
+    }
+    private String localizedError(Exception error){
+        if(error instanceof TransmissionException)return error.getMessage();
+        if(error instanceof SecurityException)return "تعذّر الوصول إلى الفلاش. تحقق من إذن الكاميرا.";
+        if(error instanceof CameraAccessException){
+            switch(((CameraAccessException)error).getReason()){
+                case CameraAccessException.CAMERA_IN_USE:
+                case CameraAccessException.MAX_CAMERAS_IN_USE:
+                    return "الكاميرا أو الفلاش قيد الاستخدام. أغلق التطبيقات الأخرى وأعد المحاولة.";
+                case CameraAccessException.CAMERA_DISABLED:
+                    return "الوصول إلى الكاميرا معطّل في إعدادات الهاتف.";
+                case CameraAccessException.CAMERA_DISCONNECTED:
+                    return "انقطع الاتصال بالكاميرا. أعد المحاولة.";
+                case CameraAccessException.CAMERA_ERROR:
+                    return "حدث خلل في الكاميرا أو الفلاش. أعد المحاولة.";
+                default:return "تعذّر الوصول إلى الكاميرا أو الفلاش.";
+            }
+        }
+        if(error instanceof IllegalArgumentException)return "الفلاش غير متاح أو غير مدعوم على هذا الهاتف.";
+        return "حدث خطأ غير متوقع أثناء الإرسال. أعد المحاولة.";
+    }
     private void transmit(byte[] payload,int mode){
         String id=null,result="اكتمل الإرسال — تحقق من النص على الأردوينو.";long began=now();boolean complete=false;
         try{
+            if(camera==null)throw new TransmissionException("خدمة الكاميرا غير متاحة على هذا الهاتف.");
             id=findFlash();long period=ms(PERIODS[mode]);
             hold(id,false,500);hold(id,true,500);hold(id,false,500);
             hold(id,true,RATE_MARKERS[mode]);hold(id,false,400);
@@ -373,8 +426,8 @@ public class MainActivity extends Activity {
             }
             complete=true;
         }catch(InterruptedException e){result="تم إلغاء الإرسال.";}
-        catch(Exception e){result="خطأ في الإرسال: "+e.getMessage();}
-        finally{if(id!=null)try{camera.setTorchMode(id,false);}catch(Exception e){result+=" — تحقق من إطفاء الفلاش يدوياً.";}}
+        catch(Exception e){android.util.Log.e("LightMessenger","Transmission failed",e);result=localizedError(e);}
+        finally{if(id!=null)try{camera.setTorchMode(id,false);}catch(Exception e){complete=false;android.util.Log.e("LightMessenger","Torch cleanup failed",e);result+=" — تعذّر إطفاء الفلاش؛ أطفئه يدوياً.";}}
         final String text=result;final boolean ok=complete;final double seconds=(now()-began)/1e9;
         runOnUiThread(()->{worker=null;setBusy(false);status.setText(text);elapsed.setText(String.format(Locale.US,"%.2f s",seconds));if(ok)progress.setProgress(100);});
     }
